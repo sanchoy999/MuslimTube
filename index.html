@@ -9854,15 +9854,18 @@ document.addEventListener('DOMContentLoaded', function() {
             <select id="mtAdminPopupDelayInput" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-xs">
               <option value="15">১৫ সেকেন্ড</option><option value="20">২০ সেকেন্ড</option><option value="30">৩০ সেকেন্ড</option><option value="45">৪৫ সেকেন্ড</option><option value="60">১ মিনিট</option><option value="180">৩ মিনিট</option><option value="300">৫ মিনিট</option>
             </select>
-            <input type="url" id="mtAdminPopupImgInput" placeholder="ইমেজ লিংক (URL)" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-xs">
+            <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300">পপআপের ছবি আপলোড করুন</label>
+            <input type="file" id="mtAdminPopupFileInput" accept="image/*" onchange="mtUploadTimedPopupImage(this)" class="w-full px-3 py-2 rounded-lg border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-xs">
+            <div id="mtAdminPopupImagePreviewWrap" class="mt-2 rounded-lg border border-gray-200 dark:border-zinc-700 p-2" style="display:none">
+              <img id="mtAdminPopupImagePreview" alt="পপআপ ছবির প্রিভিউ" class="w-full max-h-48 object-contain rounded-md">
+              <p id="mtAdminPopupImageUploadStatus" class="mt-1 text-[11px] text-gray-500"></p>
+            </div>
+            <input type="hidden" id="mtAdminPopupImgInput" value="">
             <input type="url" id="mtAdminPopupLinkInput" placeholder="ক্লিক করলে যে লিংকে যাবে (URL)" class="w-full px-3 py-1.5 rounded-lg border border-gray-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-xs">
             <button type="button" onclick="mtSaveAdminExtraSettings()" class="px-4 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold">সেটিংস সেভ করুন</button>
           </div>`;
         adminBody.appendChild(card);
-        document.getElementById('mtAdminPopupEnableToggle').checked = Boolean(popupCfg.enabled);
-        document.getElementById('mtAdminPopupImgInput').value = popupCfg.imageUrl || '';
-        document.getElementById('mtAdminPopupLinkInput').value = popupCfg.linkUrl || '';
-        document.getElementById('mtAdminPopupDelayInput').value = String(popupCfg.delaySeconds || 15);
+        window.mtInitAdminPopupSettings();
       } else if (typeof window.mtInitAdminPopupSettings === 'function') {
         window.mtInitAdminPopupSettings();
       }
@@ -10112,10 +10115,69 @@ document.addEventListener('DOMContentLoaded', function() {
       const image = document.getElementById('mtAdminPopupImgInput');
       const link = document.getElementById('mtAdminPopupLinkInput');
       const delay = document.getElementById('mtAdminPopupDelayInput');
+      const previewWrap = document.getElementById('mtAdminPopupImagePreviewWrap');
+      const preview = document.getElementById('mtAdminPopupImagePreview');
+      const status = document.getElementById('mtAdminPopupImageUploadStatus');
+
       if (enabled) enabled.checked = Boolean(popupCfg.enabled);
       if (image) image.value = popupCfg.imageUrl || '';
       if (link) link.value = popupCfg.linkUrl || '';
       if (delay) delay.value = String(popupCfg.delaySeconds || 15);
+
+      if (preview && popupCfg.imageUrl) {
+        preview.src = popupCfg.imageUrl;
+        if (previewWrap) previewWrap.style.display = 'block';
+        if (status) status.textContent = 'আগের আপলোড করা ছবি';
+      } else {
+        if (preview) preview.removeAttribute('src');
+        if (previewWrap) previewWrap.style.display = 'none';
+      }
+    };
+
+    window.mtUploadTimedPopupImage = async function (input) {
+      const file = input?.files?.[0];
+      if (!file) return;
+
+      const status = document.getElementById('mtAdminPopupImageUploadStatus');
+      const preview = document.getElementById('mtAdminPopupImagePreview');
+      const previewWrap = document.getElementById('mtAdminPopupImagePreviewWrap');
+      const imageField = document.getElementById('mtAdminPopupImgInput');
+
+      if (!file.type || !file.type.startsWith('image/')) {
+        if (status) status.textContent = 'শুধু ছবির ফাইল নির্বাচন করুন।';
+        input.value = '';
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        if (status) status.textContent = 'ছবির সাইজ ৫ মেগাবাইটের কম হতে হবে।';
+        input.value = '';
+        return;
+      }
+      if (!window.SupabaseSync?.isAdmin?.()) {
+        if (status) status.textContent = 'প্রথমে Admin লগইন করুন।';
+        input.value = '';
+        return;
+      }
+
+      const localPreviewUrl = URL.createObjectURL(file);
+      if (preview) preview.src = localPreviewUrl;
+      if (previewWrap) previewWrap.style.display = 'block';
+      if (status) status.textContent = 'ছবি আপলোড হচ্ছে...';
+
+      try {
+        if (typeof window.SupabaseSync?.uploadImage !== 'function') {
+          throw new Error('ছবি আপলোড সেবা পাওয়া যায়নি।');
+        }
+        const publicUrl = await window.SupabaseSync.uploadImage(file, 'timed-popup');
+        if (!publicUrl) throw new Error('ছবির Public URL পাওয়া যায়নি।');
+        if (imageField) imageField.value = publicUrl;
+        if (preview) preview.src = publicUrl;
+        if (status) status.textContent = 'ছবি সফলভাবে আপলোড হয়েছে। এখন সেটিংস সেভ করুন।';
+      } catch (error) {
+        if (status) status.textContent = error?.message || 'ছবি আপলোড করা যায়নি।';
+      } finally {
+        URL.revokeObjectURL(localPreviewUrl);
+      }
     };
 
     window.mtSaveAdminExtraSettings = async function () {
@@ -10127,7 +10189,10 @@ document.addEventListener('DOMContentLoaded', function() {
       window.mtApplyTimedPopupSettings(popupCfg);
       if (window.SupabaseSync?.syncTimedPopup) {
         const saved = await window.SupabaseSync.syncTimedPopup(popupCfg);
-        if (!saved) { if (typeof showToast === 'function') showToast('লোকাল সেটিংস সেভ হয়েছে, কিন্তু ক্লাউডে সেভ হয়নি। Admin লগইন যাচাই করুন।'); return; }
+        if (!saved) {
+          if (typeof showToast === 'function') showToast('লোকাল সেটিংস সেভ হয়েছে, কিন্তু ক্লাউডে সেভ হয়নি। Admin লগইন যাচাই করুন।');
+          return;
+        }
       }
       if (typeof showToast === 'function') showToast('পপআপ সেটিংস সফলভাবে সেভ হয়েছে!');
     };
