@@ -5784,7 +5784,7 @@ function closeSidebar() {
                 let x = 0, halfWidth = 0, lastTime = 0, raf = 0;
                 let dragging = false, pointerId = null, downX = 0, downTrackX = 0;
                 let moved = false, resumeAt = 0, velocity = 0, lastPointerX = 0, lastPointerTime = 0;
-                const speed = 25;
+                const speed = 30;
                 const wrapX = value => {
                     if (halfWidth <= 0) return value;
                     while (value > 0) value -= halfWidth;
